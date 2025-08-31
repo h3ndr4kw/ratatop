@@ -1,0 +1,139 @@
+use color_eyre::Result;
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::{
+    layout::{Constraint, Layout},
+    style::{Style, Stylize},
+    symbols,
+    widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Paragraph, Row, Table, TableState},
+    DefaultTerminal, Frame,
+};
+use sysinfo::ProcessesToUpdate;
+
+fn main() -> color_eyre::Result<()> {
+    color_eyre::install()?;
+    let terminal = ratatui::init();
+    let result = App::new().run(terminal);
+    ratatui::restore();
+    result
+}
+
+/// The main application which holds the state and logic of the application.
+#[derive(Debug, Default)]
+pub struct App {
+    /// Is the application running?
+    running: bool,
+    system: sysinfo::System,
+    cpu: Vec<(f64, f64)>,
+}
+
+impl App {
+    /// Construct a new instance of [`App`].
+    pub fn new() -> Self {
+        Self {
+            running: true,
+            system: sysinfo::System::new_all(),
+            cpu: vec![],
+        }
+    }
+
+    /// Run the application's main loop.
+    pub fn run(mut self, mut terminal: DefaultTerminal) -> Result<()> {
+        self.running = true;
+        while self.running {
+            terminal.draw(|frame| {
+                if frame.count() % 60 == 0 {
+                    self.system.refresh_processes(ProcessesToUpdate::All, true);
+                }
+
+                self.system.refresh_cpu_all();
+
+                self.cpu
+                    .push((frame.count() as f64, self.system.global_cpu_usage() as f64));
+
+                self.render(frame)
+            })?;
+            self.handle_crossterm_events()?;
+        }
+        Ok(())
+    }
+
+    /// Renders the user interface.
+    ///
+    /// This is where you add new widgets. See the following resources for more information:
+    ///
+    /// - <https://docs.rs/ratatui/latest/ratatui/widgets/index.html>
+    /// - <https://github.com/ratatui/ratatui/tree/main/ratatui-widgets/examples>
+    fn render(&mut self, frame: &mut Frame) {
+        let [top, second, third] = Layout::vertical([
+            Constraint::Percentage(25),
+            Constraint::Fill(1),
+            Constraint::Fill(1),
+        ])
+        .areas(frame.area());
+
+        let [left, right] =
+            Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
+                .areas(second);
+
+        let datasets = vec![
+            // Scatter chart
+            Dataset::default()
+                .name("data1")
+                .marker(symbols::Marker::Braille)
+                .graph_type(GraphType::Line)
+                .style(Style::default().cyan())
+                .data(&self.cpu),
+        ];
+        let x_axis = Axis::default()
+            .bounds([0f64, self.cpu.len() as f64])
+            .style(Style::default().cyan());
+
+        let y_axis = Axis::default()
+            .bounds([0f64, 100f64])
+            .style(Style::default().cyan());
+
+        let chart = Chart::new(datasets)
+            .block(Block::bordered().title("CPU"))
+            .x_axis(x_axis)
+            .y_axis(y_axis);
+
+        frame.render_widget(Block::bordered(), left);
+        frame.render_widget(Block::bordered(), right);
+
+        //frame.render_widget(Block::bordered(), top);
+        //frame.render_widget(Block::bordered(), second);
+        frame.render_widget(Block::bordered(), third);
+
+        frame.render_widget(chart, top);
+    }
+
+    /// Reads the crossterm events and updates the state of [`App`].
+    ///
+    /// If your application needs to perform work in between handling events, you can use the
+    /// [`event::poll`] function to check if there are any events available with a timeout.
+    fn handle_crossterm_events(&mut self) -> Result<()> {
+        match event::read()? {
+            // it's important to check KeyEventKind::Press to avoid handling key release events
+            Event::Key(key) if key.kind == KeyEventKind::Press => self.on_key_event(key),
+            Event::Mouse(_) => {}
+            Event::Resize(_, _) => {}
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Handles the key events and updates the state of [`App`].
+    fn on_key_event(&mut self, key: KeyEvent) {
+        match (key.modifiers, key.code) {
+            (_, KeyCode::Esc | KeyCode::Char('q'))
+            | (KeyModifiers::CONTROL, KeyCode::Char('c') | KeyCode::Char('C')) => self.quit(),
+            // Add other key handlers here.
+            _ => {}
+        }
+    }
+
+    /// Set running to false to quit the application.
+    fn quit(&mut self) {
+        self.running = false;
+    }
+}

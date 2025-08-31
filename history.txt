@@ -1,0 +1,16 @@
+ 1433  hendra 29 Aug 20:50
+ 1434  hendra 29 Aug 21:40
+ 1435  hendra 29 Aug 19:42
+ 1436  hendra 29 Aug 21:14
+ 1437  hendra 30 Aug 19:06
+ 1438  hendra 30 Aug 06:22
+ 1439  hendra 30 Aug 20:07
+ 1440  hendra 30 Aug 06:21
+ 1441  vim test.txt
+ 1442  vim
+ 1443  rg "axis"
+ 1444  run-help rg
+ 1445  rg "frame"
+ 1446  rg "frame."
+ 1449  fzf | history
+ 1450  history | fzf
